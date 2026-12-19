@@ -203,6 +203,10 @@ def test_naturaldelta() -> None:
         ("zh_HK", 2 * 10**15, "2.0 千萬億"),
         ("zh_HK", -(10**15), "-1.0 千萬億"),
         ("zh_HK", 10**18, "1.0 百京"),
+        ("da_DK", 10**9, "1.0 milliard"),
+        ("da_DK", 2 * 10**9, "2.0 milliarder"),
+        ("da_DK", 10**12, "1.0 billion"),
+        ("da_DK", 2 * 10**12, "2.0 billioner"),
         # Italian uses comma as decimal separator
         ("it_IT", 1_000_000, "1,0 milione"),
         ("it_IT", 1_200_000, "1,2 milioni"),
@@ -304,10 +308,10 @@ def test_intword_i18n(locale: str, number: int, expected_result: str) -> None:
         ("si_LK", 42, "බයිට් 42"),
         ("bn_BD", 1, "1 বাইট"),
         ("bn_BD", 42, "42 বাইট"),
-        ("fr_FR", 42_000, "42.0 Ko"),
-        ("fr_FR", 42_000_000, "42.0 Mo"),
-        ("fr_FR", 42_000_000_000, "42.0 Go"),
-        ("fr_FR", -42_000, "-42.0 Ko"),
+        ("fr_FR", 42_000, "42,0 Ko"),
+        ("fr_FR", 42_000_000, "42,0 Mo"),
+        ("fr_FR", 42_000_000_000, "42,0 Go"),
+        ("fr_FR", -42_000, "-42,0 Ko"),
     ],
 )
 def test_naturalsize_i18n(locale: str, value: float, expected_result: str) -> None:
@@ -327,7 +331,7 @@ def test_naturalsize_i18n_binary() -> None:
     except FileNotFoundError:
         pytest.skip("Generate .mo with tox -e compile-translations")
     else:
-        assert humanize.naturalsize(3000, binary=True) == "2.9 Kio"
+        assert humanize.naturalsize(3000, binary=True) == "2,9 Kio"
     finally:
         humanize.i18n.deactivate()
 
@@ -380,6 +384,9 @@ def test_langauge_codes(locale: str, expected_result: str) -> None:
 @pytest.mark.parametrize(
     "locale, number, gender, expected_result",
     [
+        ("da_DK", 1, "male", "1."),
+        ("da_DK", 2, "female", "2."),
+        ("da_DK", 11, "male", "11."),
         ("fr_FR", 1, "male", "1er"),
         ("fr_FR", 1, "female", "1ère"),
         ("fr_FR", 2, "male", "2e"),

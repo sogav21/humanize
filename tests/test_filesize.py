@@ -101,3 +101,44 @@ def test_naturalsize(test_args: list[int] | list[int | bool], expected: str) -> 
         test_args[0] = f"-{test_args[0]}"
 
     assert humanize.naturalsize(*test_args) == "-" + expected
+
+
+@pytest.mark.parametrize(
+    "boundary,binary,gnu,lower,higher,truncated",
+    [
+        (1000**5, False, False, " TB", " PB", 999),
+        (1000**6, False, False, " PB", " EB", 999),
+        (1024**6, True, False, " PiB", " EiB", 1023),
+        (1024**6, False, True, "P", "E", 1023),
+    ],
+)
+def test_naturalsize_unit_boundary(
+    boundary: int, binary: bool, gnu: bool, lower: str, higher: str, truncated: int
+) -> None:
+    for sign in (1, -1):
+        precise = sign * (boundary - 1)
+        expected = f"{sign * truncated}{lower}"
+        assert humanize.naturalsize(precise, binary, gnu, "%d") == expected
+        assert humanize.naturalsize(str(precise), binary, gnu, "%d") == expected
+        assert humanize.naturalsize(precise, binary, gnu) == f"{sign:.1f}{higher}"
+        assert (
+            humanize.naturalsize(sign * boundary, binary, gnu, "%d")
+            == f"{sign}{higher}"
+        )
+
+
+def test_naturalsize_locale() -> None:
+    try:
+        humanize.i18n.activate("fr_FR")
+    except FileNotFoundError:
+        pytest.skip("French translations are unavailable")
+    try:
+        assert humanize.naturalsize(1_500_000) == "1,5 Mo"
+        assert (
+            humanize.naturalsize(-1_572_864, binary=True, format="%+.2f") == "-1,50 Mio"
+        )
+        assert humanize.naturalsize(1_572_864, gnu=True) == "1,5M"
+        assert humanize.naturalsize(999_999) == "1,0 Mo"
+        assert humanize.naturalsize(1_500_000, format="%d") == "1 Mo"
+    finally:
+        humanize.i18n.deactivate()

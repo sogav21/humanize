@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import re
+from bisect import bisect_right
+
 __lazy_modules__ = {"humanize.i18n"}
 
 from humanize.i18n import _gettext as _
 from humanize.i18n import _gettext_noop as N_
+from humanize.i18n import decimal_separator
 
 suffixes = {
     "decimal": (
@@ -35,6 +39,10 @@ suffixes = {
     "gnu": "KMGTPEZYRQ",
 }
 
+_DECIMAL_SCALES = tuple(1000**power for power in range(1, len(suffixes["decimal"]) + 1))
+_BINARY_SCALES = tuple(1024**power for power in range(1, len(suffixes["binary"]) + 1))
+_INTEGER_FORMAT = re.compile(r"\s*%[-+ #0]*[0-9]*(?:\.[0-9]*)?[hlL]?[diu]\s*")
+
 
 def naturalsize(
     value: float | str,
@@ -45,6 +53,7 @@ def naturalsize(
     """Format a number of bytes like a human-readable filesize (e.g. 10 kB).
 
     By default, decimal suffixes (kB, MB) are used.
+    The decimal separator follows the active humanize locale.
 
     Non-GNU modes are compatible with jinja2's `filesizeformat` filter.
 
@@ -87,25 +96,45 @@ def naturalsize(
     else:
         suffix = suffixes["decimal"]
 
-    base = 1024 if (gnu or binary) else 1000
-    bytes_ = float(value)
+    scales = _BINARY_SCALES if (gnu or binary) else _DECIMAL_SCALES
+    base = scales[0]
+    if isinstance(value, int):
+        bytes_: int | float = value
+    elif isinstance(value, str):
+        try:
+            bytes_ = int(value)
+        except ValueError:
+            bytes_ = float(value)
+    else:
+        bytes_ = float(value)
     abs_bytes = abs(bytes_)
 
     if abs_bytes == 1 and not gnu:
         return _("%d Byte") % int(bytes_)
 
-    if abs_bytes < base:
+    if not abs_bytes >= base:
         return f"{int(bytes_)}B" if gnu else _("%d Bytes") % int(bytes_)
 
-    from math import log
-
-    exp = int(min(log(abs_bytes, base), len(suffix)))
-    # The suffix is chosen from the unrounded byte count, but `format` rounds the
-    # mantissa afterward; rounding can push it up to `base` (e.g. 999999 is
-    # 999.999 kB, which formats to "1000.0 kB"). When that happens and a larger
-    # suffix is available, step up one suffix so the result reads "1.0 MB".
-    if exp < len(suffix) and abs(float(format % (abs_bytes / (base**exp)))) >= base:
-        exp += 1
+    index = bisect_right(scales, abs_bytes) - 1
+    scale = scales[index]
+    if format != "%.1f" and _INTEGER_FORMAT.fullmatch(format):
+        whole = int(abs_bytes) // scale
+        rendered = format % (-whole if bytes_ < 0 else whole)
+    else:
+        rendered = format % (bytes_ / scale)
+        # Carry any rounding up to the base into the next available suffix.
+        if index + 1 < len(scales) and abs(float(rendered)) >= base:
+            index += 1
+            rendered = format % (bytes_ / scales[index])
+        if "." in rendered:
+            separator = decimal_separator()
+            if separator != ".":
+                # Custom formats can include text when using the largest suffix.
+                try:
+                    float(rendered)
+                except ValueError:
+                    pass
+                else:
+                    rendered = rendered.replace(".", separator, 1)
     space = "" if gnu else " "
-    ret: str = format % (bytes_ / (base**exp)) + space + _(suffix[exp - 1])
-    return ret
+    return rendered + space + _(suffix[index])

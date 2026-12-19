@@ -594,16 +594,18 @@ def metric(value: float, unit: str = "", precision: int = 3) -> str:
     exponent = math.floor(math.log10(abs(value))) if value != 0 else 0
 
     if exponent >= 33 or exponent < -30:
-        return scientific(value, precision - 1) + unit
+        return scientific(value, max(0, precision - 1)) + unit
 
     old_bucket = exponent // 3 * 3
-    value /= 10**old_bucket
+    scaled = value / 10**old_bucket
     digits = int(max(0, precision - exponent % 3 - 1))
     # Absorb a rounding carry (9.999 -> 10.0) by bumping the exponent.
-    if exponent < 30 and round(abs(value), digits) >= 10 ** (exponent % 3 + 1):
+    if round(abs(scaled), digits) >= 10 ** (exponent % 3 + 1):
         exponent += 1
+        if exponent >= 33:
+            return scientific(value, max(0, precision - 1)) + unit
         new_bucket = exponent // 3 * 3
-        value /= 10 ** (new_bucket - old_bucket)
+        scaled /= 10 ** (new_bucket - old_bucket)
         digits = int(max(0, precision - exponent % 3 - 1))
 
     if exponent >= 3:
@@ -612,7 +614,7 @@ def metric(value: float, unit: str = "", precision: int = 3) -> str:
         ordinal_ = "mμnpfazyrq"[(-exponent - 1) // 3]
     else:
         ordinal_ = ""
-    value_ = format(value, f".{digits}f")
+    value_ = format(scaled, f".{digits}f")
     if not (unit or ordinal_) or unit in ("°", "′", "″"):
         space = ""
     else:
