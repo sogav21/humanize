@@ -199,6 +199,13 @@ def intcomma(value: NumberOrString, ndigits: int | None = None) -> str:
         result = f"{value:,.{ndigits}f}"
     else:
         result = f"{value:,}"
+        if isinstance(value, float) and "e" in result:
+            from decimal import Decimal
+
+            # Expand the shortest decimal representation without binary float noise.
+            result = f"{Decimal(result):,f}"
+            if value.is_integer():
+                result += ".0"
     if thousands_sep != "," or decimal_sep != ".":
         result = result.translate(str.maketrans(",.", thousands_sep + decimal_sep))
     return result
